@@ -49,8 +49,67 @@ The `zeline` command is also linked to `~/.local/bin/zeline`, and that folder is
 | Option | Purpose |
 |---|---|
 | `bash install.sh --with-node` | Also install Node.js 22 LTS (NodeSource) for the WhatsApp gateway |
+| `bash install.sh --bugbounty` | Provision a bug bounty workspace: scripts, skills, templates |
+| `bash install.sh --with-tools` | `--bugbounty` plus the recon toolchain (subfinder, httpx, dnsx, nuclei, katana, naabu) |
 | `ZELINE_VERSION=0.4.6 bash install.sh` | Install a specific PyPI version (default `0.4.7`) |
 | `ZELINE_VENV=/opt/zeline-venv bash install.sh` | Use a different virtualenv location (default `~/.venvs/zeline`) |
+| `BB_HOME=/opt/bounty bash install.sh --bugbounty` | Use a different workspace location (default `~/bounty`) |
+
+## Bug bounty mode
+
+`--bugbounty` turns a fresh VPS into a working hunt box. It creates `~/bounty/` with
+templates and three tools that exist to stop the two ways a hunt goes wrong: testing
+something out of scope, and submitting something that is not a real finding.
+
+```
+~/bounty/
+├── scope.txt              # machine-readable scope — edit before the first request
+├── programs/<name>/       # one directory per program
+├── templates/
+├── scripts/
+│   ├── scope_guard.py     # refuse every host outside scope
+│   ├── hard_gate.py       # 10-point gate before any submission
+│   └── bbnew              # scaffold a new program
+└── logs/ results/
+```
+
+**Scope guard** — every request should pass through it first. Exclusions always win:
+
+```bash
+scope_guard app.example.com          # exit 0 in scope, 1 out of scope
+scope_guard --file hosts.txt         # bulk check
+curl "$(scope_guard --curl https://app.example.com/api/me)"
+```
+
+**Hard gate** — ten checks, split between what can be verified from disk and what the
+agent must assert *with a written reason*. An assertion without a reason fails, because
+"trust me" is the failure mode it exists to catch:
+
+```bash
+hard_gate ~/bounty/programs/acme/findings/F-001
+```
+
+It checks scope, a reproducible PoC, evidence files, a comparison control, a written dedup,
+a qualifying impact, three reasoned assertions, and a self-contained single-finding report.
+It writes `gate-result.json` and exits non-zero unless all ten pass.
+
+**Skills installed** into every detected agent home (`~/.hermes/skills/security`,
+`~/.zeline/skills`, …), skipped if a skill of that name already exists:
+
+- `superagent` — recon, vuln classes, PoC, reporting references
+- `bugbounty-workflow-0xkonde` — end-to-end hunt workflow
+- `finding-validation-3x` — three-verdict validation before a finding is called verified
+- `hard-gate-validation-10pt` — the 10-point validation procedure
+
+Re-run `bash bb/provision.sh` any time to refresh scripts and templates; existing programs,
+`scope.txt`, and existing skills are left untouched. `FORCE_SKILLS=1` overwrites skills.
+
+### Testing rules the tooling assumes
+
+The scripts enforce structure, not judgement. The limits that keep program access alive are
+still yours to hold: own accounts only, human pace, no DoS or brute force, no social
+engineering, no touching other users' data, one finding per report, and the program's
+disclosure window.
 
 ## Manual installation
 

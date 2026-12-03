@@ -1,0 +1,23 @@
+# SCOPE — machine-readable
+#
+# One pattern per line. Used by scripts/scope_guard.py before any request.
+#   domain.com      exact host
+#   *.domain.com    any subdomain (not the apex)
+#   !pattern        exclusion — always wins over an inclusion
+#
+# Edit this file when you start a program. Keep it in sync with the policy page.
+
+# ---- example: CoderPad VDP (replace with your program) ----
+coderpad.io
+*.coderpad.io
+codingame.com
+*.codingame.com
+codingame.eu
+*.codingame.eu
+codingame-app.com
+*.codingame-app.com
+
+!trustcenter.coderpad.io
+!status.coderpad.io
+!metabase.codingame.com
+!*.metabase.codingame.com

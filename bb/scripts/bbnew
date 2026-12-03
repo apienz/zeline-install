@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Scaffold a new bug bounty program workspace.
+#
+#   bbnew acme            # creates ~/bounty/programs/acme/
+#   bbnew acme --force    # re-create templates in an existing program
+#
+# Never deletes findings or submissions.
+set -euo pipefail
+
+BB_HOME="${BB_HOME:-$HOME/bounty}"
+TEMPLATES="$BB_HOME/templates"
+
+name="${1:-}"
+force=0
+[ "${2:-}" = "--force" ] && force=1
+
+if [ -z "$name" ]; then
+  printf 'usage: bbnew <program-name> [--force]\n' >&2
+  exit 2
+fi
+
+case "$name" in
+  *[!a-zA-Z0-9_-]*) printf 'program name must be [a-zA-Z0-9_-]\n' >&2; exit 2 ;;
+esac
+
+dir="$BB_HOME/programs/$name"
+mkdir -p "$dir"/{recon,findings,submissions,work}
+
+write_if_absent() {
+  local src="$1" dst="$2"
+  if [ -f "$dst" ] && [ "$force" -eq 0 ]; then
+    echo "  keep   $(basename "$dst")"
+    return
+  fi
+  if [ -f "$src" ]; then
+    sed "s|<PROGRAM NAME>|$name|g" "$src" > "$dst"
+    echo "  write  $(basename "$dst")"
+  fi
+}
+
+echo "Scaffolding $dir"
+write_if_absent "$TEMPLATES/scope.md" "$dir/scope.md"
+
+if [ ! -f "$dir/STATUS.md" ] || [ "$force" -eq 1 ]; then
+  cat > "$dir/STATUS.md" <<EOF
+# $name — hunt status
+
+Updated: $(date '+%Y-%m-%d %H:%M %Z')
+
+## Current surface
+(none yet)
+
+## Live hypotheses
+| # | Hypothesis | Surface | Status |
+|---|---|---|---|
+| | | | |
+
+## Dead ends (and why)
+| Path | Why it died |
+|---|---|
+| | |
+
+## Next action
+Map the surface: enumerate subdomains, probe live hosts, write \`surface-map.md\`.
+EOF
+  echo "  write  STATUS.md"
+fi
+
+if [ ! -f "$dir/hypotheses.md" ] || [ "$force" -eq 1 ]; then
+  cat > "$dir/hypotheses.md" <<'EOF'
+# Hypotheses
+
+Each entry: preconditions · trust boundary · expected-secure · actual · control · CIA impact.
+
+| # | Hypothesis | Preconditions | Trust boundary | Expected secure | Actual | Control | Impact | Status |
+|---|---|---|---|---|---|---|---|---|
+| H1 | | | | | | | | OPEN |
+EOF
+  echo "  write  hypotheses.md"
+fi
+
+if [ ! -f "$dir/dedup.md" ] || [ "$force" -eq 1 ]; then
+  cat > "$dir/dedup.md" <<'EOF'
+# Dedup ledger
+
+## Program known-issues / won't-fix (paste from policy)
+-
+
+## Public disclosures checked
+| Source | What was searched | Result |
+|---|---|---|
+| Policy page | | |
+| Hall of fame / writeups | | |
+| Web search | | |
+
+## Findings
+| ID | Title | Class | Endpoint | Dedup result |
+|---|---|---|---|---|
+EOF
+  echo "  write  dedup.md"
+fi
+
+if [ ! -f "$dir/validation-index.json" ]; then
+  cat > "$dir/validation-index.json" <<'EOF'
+{
+  "program": "",
+  "updated": "",
+  "findings": []
+}
+EOF
+  echo "  write  validation-index.json"
+fi
+
+echo
+echo "Next:"
+echo "  cd $dir"
+echo "  edit scope.md, then write scope.txt in $BB_HOME for the scope guard"
+echo "  scope_guard <host>          # before any request"
+echo "  hard_gate findings/<id>     # before any submission"

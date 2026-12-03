@@ -14,7 +14,34 @@ export DEBIAN_FRONTEND=noninteractive
 
 ZELINE_VERSION="${ZELINE_VERSION:-0.4.7}"
 WITH_NODE=0
-[ "${1:-}" = "--with-node" ] && WITH_NODE=1
+WITH_BB=0
+WITH_TOOLS=0
+
+usage() {
+  cat <<'EOF'
+Usage: bash install.sh [options]
+
+  --with-node     also install Node.js 22 LTS (WhatsApp gateway)
+  --bugbounty     provision a bug bounty workspace (scripts, skills, templates)
+  --with-tools    also install the recon toolchain (implies --bugbounty)
+  -h, --help      show this help
+
+Environment:
+  ZELINE_VERSION=0.4.7   PyPI package version to install
+  ZELINE_VENV=/path      virtualenv location (default: ~/.venvs/zeline)
+  BB_HOME=~/bounty       bug bounty workspace location
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    --with-node)   WITH_NODE=1 ;;
+    --bugbounty)   WITH_BB=1 ;;
+    --with-tools)  WITH_TOOLS=1; WITH_BB=1 ;;
+    -h|--help)     usage; exit 0 ;;
+    *)             printf 'unknown option: %s\n\n' "$arg" >&2; usage; exit 2 ;;
+  esac
+done
 
 log()  { printf '%s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
@@ -180,6 +207,42 @@ case "$VER_OUT" in
 esac
 log ""
 log "Zeline $ZELINE_VERSION installed for user $TARGET_USER."
+
+# --- Bug bounty workspace (optional) ------------------------------------------------
+if [ "$WITH_BB" -eq 1 ]; then
+  log ""
+  log "Provisioning the bug bounty workspace..."
+  # When the installer is piped from curl there is no script directory, so the
+  # bb/ bundle has to be fetched. Cloned installs use the local copy.
+  SCRIPT_SRC="${BASH_SOURCE[0]:-}"
+  BB_SRC=""
+  if [ -n "$SCRIPT_SRC" ] && [ -f "$SCRIPT_SRC" ]; then
+    SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_SRC")" && pwd)"
+    [ -d "$SCRIPT_DIR/bb" ] && BB_SRC="$SCRIPT_DIR/bb"
+  fi
+  if [ -z "$BB_SRC" ]; then
+    log "  fetching the bb bundle from GitHub..."
+    BB_TMP="$(mktemp -d)"
+    if curl -fsSL -m 180 \
+        "https://github.com/apienz/zeline-install/archive/refs/heads/main.tar.gz" \
+        | tar -xz -C "$BB_TMP" --strip-components=1 2>/dev/null \
+        && [ -d "$BB_TMP/bb" ]; then
+      BB_SRC="$BB_TMP/bb"
+    else
+      warn "could not fetch the bb bundle; run install.sh from a clone instead:"
+      warn "  git clone https://github.com/apienz/zeline-install.git && bash zeline-install/install.sh --bugbounty"
+    fi
+  fi
+  if [ -n "$BB_SRC" ]; then
+    if [ "$WITH_TOOLS" -eq 1 ]; then
+      bash "$BB_SRC/provision.sh" --with-tools || warn "bug bounty provisioning reported an error"
+    else
+      bash "$BB_SRC/provision.sh" || warn "bug bounty provisioning reported an error"
+    fi
+  fi
+fi
+
+log ""
 log "Next steps:"
 log "  1. $VENV_DIR/bin/zeline setup     # enter your provider & API key directly on this VPS"
 log "  2. $VENV_DIR/bin/zeline doctor"
