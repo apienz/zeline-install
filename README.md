@@ -1,29 +1,29 @@
-# Instalasi Zeline
+# Zeline Installation
 
-Zeline dibuat oleh **Mftrferdinand**. Repository ini hanya berisi panduan instalasi Zeline dari PyPI dan bukan repository resmi Zeline.
+Zeline is created by **Mftrferdinand**. This repository only contains installation instructions for Zeline from PyPI; it is not the official Zeline repository.
 
-Sumber paket yang dipakai: [PyPI zeline 0.4.7](https://pypi.org/project/zeline/0.4.7/).
+Package used: [PyPI zeline 0.4.7](https://pypi.org/project/zeline/0.4.7/).
 
-## Persyaratan
+## Requirements
 
-- Ubuntu/Debian (VPS baru umumnya sudah memenuhi syarat ini)
-- Python 3.10 atau lebih baru — script akan memasangnya dari apt bila belum ada
-- Node.js 18+ bila memakai gateway WhatsApp (opsional, lihat `--with-node`)
-- Hak root atau sudo, hanya bila paket sistem memang perlu dipasang
+- Ubuntu/Debian (a fresh VPS usually already meets this)
+- Python 3.10 or newer — the script installs it from apt when missing
+- Node.js 18+ if you use the WhatsApp gateway (optional, see `--with-node`)
+- Root or sudo, only when system packages actually need to be installed
 
-## Instalasi cepat (satu baris)
+## Quick install (one line)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/apienz/zeline-install/main/install.sh | bash
 ```
 
-Sekalian Node.js 22 untuk gateway WhatsApp:
+With Node.js 22 for the WhatsApp gateway:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/apienz/zeline-install/main/install.sh | bash -s -- --with-node
 ```
 
-## Instalasi lewat clone
+## Install via clone
 
 ```bash
 sudo apt update && sudo apt install -y git
@@ -32,27 +32,27 @@ cd zeline-install
 bash install.sh
 ```
 
-Script ini aman dijalankan ulang: virtualenv yang rusak dari percobaan sebelumnya akan dibuat ulang, dan instalasi yang sudah berhasil akan diperbarui ke versi yang sama.
+The script is safe to re-run: a broken virtualenv from a previous attempt is recreated, and a successful installation is simply refreshed to the same version.
 
-## Setelah instalasi
+## After installation
 
 ```bash
-~/.venvs/zeline/bin/zeline setup     # isi provider & API key langsung di VPS
+~/.venvs/zeline/bin/zeline setup     # enter your provider & API key directly on the VPS
 ~/.venvs/zeline/bin/zeline doctor
 ~/.venvs/zeline/bin/zeline gateway status
 ```
 
-Perintah `zeline` juga ditautkan ke `~/.local/bin/zeline` dan folder itu ditambahkan ke PATH di `~/.bashrc`/`~/.profile`, jadi di sesi shell baru cukup ketik `zeline`.
+The `zeline` command is also linked to `~/.local/bin/zeline`, and that folder is added to PATH in `~/.bashrc`/`~/.profile`, so in a new shell session you can just type `zeline`.
 
-## Opsi
+## Options
 
-| Opsi | Kegunaan |
+| Option | Purpose |
 |---|---|
-| `bash install.sh --with-node` | Sekalian pasang Node.js 22 LTS (NodeSource) untuk gateway WhatsApp |
-| `ZELINE_VERSION=0.4.6 bash install.sh` | Pasang versi PyPI tertentu (default `0.4.7`) |
-| `ZELINE_VENV=/opt/zeline-venv bash install.sh` | Lokasi virtualenv lain (default `~/.venvs/zeline`) |
+| `bash install.sh --with-node` | Also install Node.js 22 LTS (NodeSource) for the WhatsApp gateway |
+| `ZELINE_VERSION=0.4.6 bash install.sh` | Install a specific PyPI version (default `0.4.7`) |
+| `ZELINE_VENV=/opt/zeline-venv bash install.sh` | Use a different virtualenv location (default `~/.venvs/zeline`) |
 
-## Instalasi manual
+## Manual installation
 
 ```bash
 sudo apt update
@@ -65,15 +65,15 @@ python3 -m venv ~/.venvs/zeline
 
 ## Troubleshooting
 
-| Gejala | Penyebab & perbaikan |
+| Symptom | Cause & fix |
 |---|---|
-| `ensurepip is not available` / venv gagal dibuat | Paket venv belum terpasang. Jalankan `sudo apt install -y python3-venv` (atau `python3.12-venv` sesuai versi Python), lalu ulangi `bash install.sh` |
-| `sudo: command not found` | User biasa tanpa sudo. Jalankan script sebagai root, atau pasang sudo: `apt install -y sudo` sebagai root |
-| `zeline: command not found` setelah instalasi | PATH belum memuat `~/.local/bin`. Buka sesi shell baru, atau jalankan `export PATH="$HOME/.local/bin:$PATH"`. Perintah lengkap `~/.venvs/zeline/bin/zeline` selalu bisa dipakai |
-| pip gagal unduh / error SSL | Sertifikat CA belum ada di image minimal: `sudo apt install -y ca-certificates`, lalu ulangi |
-| Python terdeteksi < 3.10 | VPS lama (mis. Ubuntu 20.04). Pasang Python lebih baru (deadsnakes PPA / paket `python3.11`+) atau pakai image Ubuntu 22.04/24.04 |
-| Instalasi gagal di tengah, percobaan berikutnya ikut gagal | Virtualenv setengah jadi. Script kini memperbaikinya otomatis; manual: `rm -rf ~/.venvs/zeline` lalu ulangi |
-| Gateway WhatsApp tidak jalan | Node.js belum ada. Jalankan `bash install.sh --with-node` |
+| `ensurepip is not available` / venv creation fails | The venv package is not installed. Run `sudo apt install -y python3-venv` (or `python3.12-venv` matching your Python version), then re-run `bash install.sh` |
+| `sudo: command not found` | Regular user without sudo. Run the script as root, or install sudo first: `apt install -y sudo` as root |
+| `zeline: command not found` after installing | PATH does not include `~/.local/bin` yet. Open a new shell session, or run `export PATH="$HOME/.local/bin:$PATH"`. The full path `~/.venvs/zeline/bin/zeline` always works |
+| pip download fails / SSL error | CA certificates are missing on a minimal image: `sudo apt install -y ca-certificates`, then re-run |
+| Python detected as < 3.10 | Old VPS (e.g. Ubuntu 20.04). Install a newer Python (deadsnakes PPA / `python3.11`+ package) or use an Ubuntu 22.04/24.04 image |
+| Installation failed midway and retries keep failing | Half-finished virtualenv. The script now repairs it automatically; manually: `rm -rf ~/.venvs/zeline`, then re-run |
+| WhatsApp gateway does not run | Node.js is missing. Run `bash install.sh --with-node` |
 
 ## Uninstall
 
@@ -81,13 +81,13 @@ python3 -m venv ~/.venvs/zeline
 rm -rf ~/.venvs/zeline ~/.local/bin/zeline
 ```
 
-Konfigurasi di `~/.zeline` tidak ikut terhapus; hapus manual bila memang tidak dibutuhkan lagi.
+Configuration in `~/.zeline` is not removed; delete it manually if you no longer need it.
 
-## Catatan keamanan
+## Security note
 
-Jalankan `zeline setup` langsung di VPS. Jangan membagikan API key, token bot, folder `~/.zeline`, atau file `.env` ke chat, repository, atau pihak lain.
+Run `zeline setup` directly on the VPS. Never share your API key, bot token, the `~/.zeline` folder, or `.env` files in chat, in a repository, or with anyone else.
 
-## Credit
+## Credits
 
 - Zeline: Mftrferdinand
-- Paket: PyPI `zeline` 0.4.7
+- Package: PyPI `zeline` 0.4.7

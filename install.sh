@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Instalasi Zeline (dibuat oleh Mftrferdinand) dari PyPI untuk Ubuntu/Debian.
+# Zeline installer (Zeline is created by Mftrferdinand) from PyPI, for Ubuntu/Debian.
 #
-# Pemakaian:
-#   bash install.sh              # instal Zeline saja
-#   bash install.sh --with-node  # sekalian instal Node.js 22 (gateway WhatsApp)
+# Usage:
+#   bash install.sh              # install Zeline only
+#   bash install.sh --with-node  # also install Node.js 22 (WhatsApp gateway)
 #
-# Variabel lingkungan opsional:
-#   ZELINE_VERSION=0.4.7   versi paket PyPI yang dipasang
-#   ZELINE_VENV=/path      lokasi virtualenv (default: ~/.venvs/zeline)
+# Optional environment variables:
+#   ZELINE_VERSION=0.4.7   PyPI package version to install
+#   ZELINE_VENV=/path      virtualenv location (default: ~/.venvs/zeline)
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -17,12 +17,12 @@ WITH_NODE=0
 [ "${1:-}" = "--with-node" ] && WITH_NODE=1
 
 log()  { printf '%s\n' "$*"; }
-warn() { printf 'PERINGATAN: %s\n' "$*" >&2; }
-die()  { printf 'GAGAL: %s\n' "$*" >&2; exit 1; }
+warn() { printf 'WARNING: %s\n' "$*" >&2; }
+die()  { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
 
-# --- Pengguna & home tujuan -------------------------------------------------
-# Bila dijalankan lewat `sudo bash install.sh`, pasang untuk pengguna yang
-# memanggil sudo, bukan ke /root, supaya `zeline` bisa dijalankan user itu.
+# --- Target user & home -------------------------------------------------------
+# When run via `sudo bash install.sh`, install for the user who invoked sudo,
+# not into /root, so that user can actually run `zeline` afterwards.
 TARGET_USER="$(id -un)"
 TARGET_HOME="${HOME:-}"
 if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
@@ -32,12 +32,12 @@ fi
 if [ -z "$TARGET_HOME" ]; then
   TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
 fi
-[ -n "$TARGET_HOME" ] || die "tidak bisa menentukan folder home untuk user $TARGET_USER"
+[ -n "$TARGET_HOME" ] || die "could not determine the home directory for user $TARGET_USER"
 
 VENV_DIR="${ZELINE_VENV:-$TARGET_HOME/.venvs/zeline}"
 BIN_DIR="$TARGET_HOME/.local/bin"
 
-# --- Hak akses untuk apt ------------------------------------------------------
+# --- apt privileges -------------------------------------------------------------
 SUDO=""
 CAN_APT=0
 if [ "$(id -u)" -eq 0 ]; then
@@ -47,7 +47,7 @@ elif command -v sudo >/dev/null 2>&1; then
   CAN_APT=1
 fi
 
-# --- Pilih Python >= 3.10 -----------------------------------------------------
+# --- Pick Python >= 3.10 ----------------------------------------------------------
 python_ok() {
   command -v "$1" >/dev/null 2>&1 && \
     "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1
@@ -64,48 +64,48 @@ pick_python() {
   return 1
 }
 
-# --- Instal paket sistem (hanya bila memang dibutuhkan) -----------------------
+# --- Install system packages (only when actually needed) -------------------------
 apt_install_python() {
   command -v apt-get >/dev/null 2>&1 || die \
-    "apt-get tidak ditemukan. Script ini untuk Ubuntu/Debian; di distro lain pasang Python >= 3.10 + modul venv secara manual, lalu jalankan ulang."
+    "apt-get not found. This script targets Ubuntu/Debian; on other distros install Python >= 3.10 plus the venv module manually, then re-run."
   [ "$CAN_APT" -eq 1 ] || die \
-    "butuh hak root/sudo untuk memasang Python dan paket venv, tapi sudo tidak ditemukan. Jalankan script ini sebagai root, atau pasang sudo dulu."
+    "root/sudo is required to install Python and the venv package, but sudo was not found. Run this script as root, or install sudo first."
 
-  log "Memasang paket sistem (python3, venv, pip, ca-certificates, curl, git)..."
-  $SUDO apt-get update || warn "apt-get update gagal sebagian; mencoba lanjut dengan daftar paket yang ada."
+  log "Installing system packages (python3, venv, pip, ca-certificates, curl, git)..."
+  $SUDO apt-get update || warn "apt-get update partially failed; continuing with the existing package lists."
   if ! $SUDO apt-get install -y python3 python3-venv python3-pip ca-certificates curl git; then
-    # Di beberapa rilis, paket venv generik tidak tersedia; coba yang spesifik versi.
+    # On some releases the generic venv package is unavailable; try the version-specific one.
     local pyver=""
     if command -v python3 >/dev/null 2>&1; then
       pyver="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
     fi
     if [ -n "$pyver" ]; then
-      log "Mencoba paket venv spesifik versi: python${pyver}-venv"
+      log "Trying the version-specific venv package: python${pyver}-venv"
       $SUDO apt-get install -y "python${pyver}-venv" ca-certificates curl git \
-        || die "instalasi paket sistem gagal. Periksa koneksi dan sumber apt (apt-get update), lalu jalankan ulang."
+        || die "system package installation failed. Check your connection and apt sources (apt-get update), then re-run."
     else
-      die "instalasi paket sistem gagal. Periksa koneksi dan sumber apt (apt-get update), lalu jalankan ulang."
+      die "system package installation failed. Check your connection and apt sources (apt-get update), then re-run."
     fi
   fi
 }
 
 PY="$(pick_python || true)"
 if [ -z "$PY" ]; then
-  log "Python >= 3.10 belum ditemukan; memasang dari apt..."
+  log "Python >= 3.10 not found; installing it from apt..."
   apt_install_python
   PY="$(pick_python || true)"
-  [ -n "$PY" ] || die "Python >= 3.10 tetap tidak ditemukan setelah instalasi apt."
+  [ -n "$PY" ] || die "Python >= 3.10 still not found after the apt installation."
 fi
 log "Python: $PY ($("$PY" --version 2>&1))"
 
-# --- Buat / perbaiki virtualenv ----------------------------------------------
+# --- Create / repair the virtualenv ----------------------------------------------
 venv_pip_ok() {
   [ -x "$VENV_DIR/bin/python" ] && "$VENV_DIR/bin/python" -m pip --version >/dev/null 2>&1
 }
 
 make_venv() {
   if [ -d "$VENV_DIR" ] && ! venv_pip_ok; then
-    log "Virtualenv lama rusak/tidak lengkap; membuat ulang: $VENV_DIR"
+    log "Existing virtualenv is broken/incomplete; recreating it: $VENV_DIR"
     "$PY" -m venv --clear "$VENV_DIR"
   elif [ ! -d "$VENV_DIR" ]; then
     "$PY" -m venv "$VENV_DIR"
@@ -114,26 +114,26 @@ make_venv() {
 
 mkdir -p "$(dirname "$VENV_DIR")" "$BIN_DIR"
 if ! make_venv || ! venv_pip_ok; then
-  # Penyebab paling umum di VPS baru: modul ensurepip/venv belum terpasang.
-  log "Pembuatan virtualenv gagal; memasang paket venv lalu mencoba lagi..."
+  # Most common cause on a fresh VPS: the ensurepip/venv module is not installed yet.
+  log "Virtualenv creation failed; installing the venv package and retrying..."
   apt_install_python
   PY="$(pick_python || true)"
-  [ -n "$PY" ] || die "Python >= 3.10 tidak ditemukan setelah instalasi apt."
+  [ -n "$PY" ] || die "Python >= 3.10 not found after the apt installation."
   "$PY" -m venv --clear "$VENV_DIR" || die \
-    "tetap gagal membuat virtualenv di $VENV_DIR. Coba manual: $PY -m venv $VENV_DIR"
-  venv_pip_ok || die "virtualenv terbentuk tapi pip tidak tersedia di $VENV_DIR."
+    "still failed to create a virtualenv at $VENV_DIR. Try manually: $PY -m venv $VENV_DIR"
+  venv_pip_ok || die "virtualenv was created but pip is not available in $VENV_DIR."
 fi
 
-# --- Instal Zeline dari PyPI ---------------------------------------------------
-log "Menginstal zeline==$ZELINE_VERSION dari PyPI..."
+# --- Install Zeline from PyPI -------------------------------------------------------
+log "Installing zeline==$ZELINE_VERSION from PyPI..."
 "$VENV_DIR/bin/python" -m pip install --upgrade pip
 "$VENV_DIR/bin/python" -m pip install --retries 5 "zeline==$ZELINE_VERSION"
 
-[ -x "$VENV_DIR/bin/zeline" ] || die "instalasi selesai tapi $VENV_DIR/bin/zeline tidak ditemukan."
+[ -x "$VENV_DIR/bin/zeline" ] || die "installation finished but $VENV_DIR/bin/zeline was not found."
 
 ln -sf "$VENV_DIR/bin/zeline" "$BIN_DIR/zeline"
 
-# --- PATH ----------------------------------------------------------------------
+# --- PATH ----------------------------------------------------------------------------
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *)
@@ -146,44 +146,44 @@ case ":$PATH:" in
       fi
     done
     [ "$PATH_ADDED" -eq 1 ] && \
-      log "PATH: $BIN_DIR ditambahkan ke ~/.bashrc dan ~/.profile (berlaku di sesi shell baru)."
+      log "PATH: $BIN_DIR added to ~/.bashrc and ~/.profile (takes effect in new shell sessions)."
     ;;
 esac
 
-# --- Node.js (opsional, untuk gateway WhatsApp) --------------------------------
+# --- Node.js (optional, for the WhatsApp gateway) --------------------------------------
 node_ok() {
   command -v node >/dev/null 2>&1 && \
     [ "$(node -e 'console.log(process.versions.node.split(".")[0])' 2>/dev/null || echo 0)" -ge 18 ]
 }
 
 if [ "$WITH_NODE" -eq 1 ] && ! node_ok; then
-  [ "$CAN_APT" -eq 1 ] || die "--with-node butuh root/sudo untuk memasang Node.js."
-  command -v apt-get >/dev/null 2>&1 || die "--with-node hanya didukung di Ubuntu/Debian."
-  log "Memasang Node.js 22 LTS (NodeSource)..."
+  [ "$CAN_APT" -eq 1 ] || die "--with-node requires root/sudo to install Node.js."
+  command -v apt-get >/dev/null 2>&1 || die "--with-node is only supported on Ubuntu/Debian."
+  log "Installing Node.js 22 LTS (NodeSource)..."
   curl -fsSL https://deb.nodesource.com/setup_22.x | $SUDO bash -
   $SUDO apt-get install -y nodejs
 fi
 
-# --- Kepemilikan file bila dijalankan via sudo ---------------------------------
+# --- File ownership when run via sudo ----------------------------------------------------
 if [ "$(id -u)" -eq 0 ] && [ "$TARGET_USER" != "root" ]; then
   chown -R "$TARGET_USER" "$VENV_DIR" "$BIN_DIR/zeline" 2>/dev/null || true
 fi
 
-# --- Verifikasi ------------------------------------------------------------------
-# `zeline version` keluar dengan kode non-nol bila cek rilis terbarunya gagal
-# (offline/proxy), jadi nilai dari keluaran teksnya, bukan kode keluarnya.
+# --- Verification --------------------------------------------------------------------------
+# `zeline version` exits non-zero when its latest-release check fails
+# (offline/proxy), so judge by its text output, not its exit code.
 log ""
 VER_OUT="$("$VENV_DIR/bin/zeline" version 2>&1 || true)"
 case "$VER_OUT" in
   *zeline*) log "$VER_OUT" ;;
-  *) die "verifikasi gagal: 'zeline version' tidak memberi keluaran yang valid." ;;
+  *) die "verification failed: 'zeline version' did not produce valid output." ;;
 esac
 log ""
-log "Zeline $ZELINE_VERSION terinstal untuk user $TARGET_USER."
-log "Langkah berikutnya:"
-log "  1. $VENV_DIR/bin/zeline setup     # isi provider & API key langsung di VPS ini"
+log "Zeline $ZELINE_VERSION installed for user $TARGET_USER."
+log "Next steps:"
+log "  1. $VENV_DIR/bin/zeline setup     # enter your provider & API key directly on this VPS"
 log "  2. $VENV_DIR/bin/zeline doctor"
 log "  3. $VENV_DIR/bin/zeline gateway status"
 if ! node_ok; then
-  warn "Node.js >= 18 belum terpasang; gateway WhatsApp membutuhkannya. Pasang dengan: bash install.sh --with-node"
+  warn "Node.js >= 18 is not installed; the WhatsApp gateway needs it. Install with: bash install.sh --with-node"
 fi
