@@ -116,6 +116,7 @@ fi
 # The hunter charter ships as persona/critical-hunter.md and is installed as SOUL.md.
 # A persona the operator already wrote is never overwritten.
 PERSONA_SRC="$HERE/persona/critical-hunter.md"
+[ -f "$PERSONA_SRC" ] || PERSONA_SRC="$HERE/persona/SOUL.md"
 [ -f "$PERSONA_SRC" ] || PERSONA_SRC="$HERE/SOUL.md"
 
 if [ -f "$PERSONA_SRC" ]; then
