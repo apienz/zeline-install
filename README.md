@@ -104,6 +104,19 @@ It writes `gate-result.json` and exits non-zero unless all ten pass.
 Re-run `bash bb/provision.sh` any time to refresh scripts and templates; existing programs,
 `scope.txt`, and existing skills are left untouched. `FORCE_SKILLS=1` overwrites skills.
 
+### Persona
+
+`bb/persona/critical-hunter.md` is the hunter charter. Provisioning installs it as
+`SOUL.md` into each detected agent home — but **never over an existing `SOUL.md`**. If you
+already have a persona, it is left alone; merge the charter by hand if you want it.
+
+The charter's section 6 is written as mechanisms rather than prohibitions, because a limit
+that cannot be measured is not a limit: request-rate ceilings, a backoff ladder for 429/5xx,
+an account budget, a data-quarantine procedure, a `~/bounty/STOP` kill switch, per-surface
+time budgets, and a per-host request log that serves as proof of compliance.
+
+Read `bb/persona/README.md` before installing — it lists the paths you may need to adjust.
+
 ### Testing rules the tooling assumes
 
 The scripts enforce structure, not judgement. The limits that keep program access alive are

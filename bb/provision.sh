@@ -113,20 +113,27 @@ if [ "$WITH_TOOLS" -eq 1 ]; then
 fi
 
 # --- persona ---------------------------------------------------------------------
-# SOUL.md is the agent's own instruction file. If one was shipped, place it, but
-# never overwrite a persona the operator already wrote.
-if [ -f "$HERE/SOUL.md" ]; then
+# The hunter charter ships as persona/critical-hunter.md and is installed as SOUL.md.
+# A persona the operator already wrote is never overwritten.
+PERSONA_SRC="$HERE/persona/critical-hunter.md"
+[ -f "$PERSONA_SRC" ] || PERSONA_SRC="$HERE/SOUL.md"
+
+if [ -f "$PERSONA_SRC" ]; then
+  installed_any=0
   for home in "$HOME/.zeline" "$HOME/.hermes"; do
     [ -d "$home" ] || continue
     if [ -f "$home/SOUL.md" ]; then
-      log "  $home/SOUL.md exists — left untouched (merge manually if you want the hunter persona)"
+      log "  $home/SOUL.md exists — left untouched (charter not installed there)"
     else
-      cp "$HERE/SOUL.md" "$home/SOUL.md"
+      cp "$PERSONA_SRC" "$home/SOUL.md"
       log "  persona → $home/SOUL.md"
+      installed_any=1
     fi
   done
+  [ "$installed_any" -eq 0 ] && \
+    log "  persona not installed: every agent home already has a SOUL.md"
 else
-  warn "no SOUL.md in $HERE — persona not installed"
+  warn "no persona found in $HERE/persona — persona not installed"
 fi
 
 # --- done ------------------------------------------------------------------------
