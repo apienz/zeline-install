@@ -139,3 +139,74 @@ Where this addendum and the text above differ, THIS addendum governs our team's 
    decompiled excerpts, README that lets a triager reproduce) — one
    pack per finding, fabricated values only in harnesses, all secrets
    redacted.
+
+---
+
+# ADDENDUM 2 — pre-flight, repro completeness, and failure modes (apienz, 2026-12-07)
+
+Additive; the text above is unchanged. Where this addendum is silent, the sections above
+govern.
+
+## A. Pre-flight gate — four checks before a single word of the report
+
+Any "no" stops the report: fix the finding or drop it.
+
+1. **In scope?** Re-read the program's scope and rules. Host, asset type and vulnerability
+   class must all be inside it. A bug on an out-of-scope host is not a bug, it is a policy
+   violation.
+2. **Duplicate?** Search disclosed reports, changelogs, advisories and the vendor's
+   KNOWN_ISSUES before writing. Duplicate classification UNKNOWN = do NOT submit
+   (Addendum 1, item 6).
+3. **Safe testing?** Own account only. Never read, modify or exfiltrate another user's
+   data — stop at the first byte that proves access. No DoS, no load, no destructive
+   writes. If proving impact needs a second account, it must be one you control.
+4. **Verified, not scanner output?** A scanner hit is a lead, not a finding. Re-run the
+   exact steps twice and confirm the same result. Anything unreproducible is a false
+   positive, and a false positive costs more credibility than a missed Low.
+
+## B. Steps to Reproduce — the bar is "a stranger can follow it from zero"
+
+State explicitly:
+
+- the exact URL (path + query) and the HTTP method
+- every parameter and header that matters, payload verbatim
+- the account/role used, and the role that must exist on the other side
+- the client: browser + version, or tool + version (curl / forge / cast)
+- preconditions (account state, data that must exist)
+- observed result AND expected result, side by side
+
+Numbered steps, one action per step, no pronouns, no "then do the usual".
+
+## C. Stop after proof
+
+Once the evidence proves the claimed impact, stop. Do not escalate to mass extraction, do
+not touch additional records to "show scale", do not leave a shell open. Extra access adds
+no payout and adds liability.
+
+## D. Common failure modes — check the draft against this list
+
+| Failure | Fix |
+|---|---|
+| Title too general ("XSS in website") | Name the class, the component/route, and the impact |
+| Ambiguous reproduction | Add method, params, role, payload, client version |
+| Scanner output reported unverified | Reproduce manually and quote the confirmation |
+| Severity inflated | Re-score from evidence; state preconditions inside the impact sentence |
+| Out-of-scope or known-issue report | Drop it, or disclose privately as a courtesy — not as a bounty claim |
+| Low-quality duplicates / spam | One strong report beats five guesses |
+
+## E. Compact skeleton (one screen, for fast drafting)
+
+```
+Judul      : [class] di [komponen/route] memungkinkan [dampak]
+Ringkasan  : 2-3 kalimat — apa, di mana, akibatnya
+Severity   : [tier program] + CVSS:3.1/AV:_/AC:_/PR:_/UI:_/S:_/C:_/I:_/A:_ + alasan 1 kalimat
+Reproduksi : prasyarat; 1..n langkah dengan method, URL, param, payload, role, klien
+PoC        : request/response atau skrip; data sensitif disamarkan
+Dampak     : siapa terdampak, data/kendali apa, skenario realistis
+Perbaikan  : 1-3 tindakan konkret
+Tambahan   : lingkungan, tanggal, CWE/OWASP, referensi
+```
+
+`Tambahan` is where CWE and OWASP identifiers belong (e.g. CWE-79, OWASP A03:2021). Add
+them even when the program does not ask — triagers map the finding faster, and a mapped
+finding is a triaged finding.
