@@ -65,11 +65,14 @@ something out of scope, and submitting something that is not a real finding.
 ~/bounty/
 ├── scope.txt              # machine-readable scope — edit before the first request
 ├── programs/<name>/       # one directory per program
+│   ├── recon/             # subfinder/httpx/naabu/katana output
+│   └── evidence/          # captured requests, hashed into .manifest.tsv
 ├── templates/
 ├── scripts/
 │   ├── scope_guard.py     # refuse every host outside scope
 │   ├── hard_gate.py       # 10-point gate before any submission
 │   └── bbnew              # scaffold a new program
+├── update.sh              # pull later changes into this box (bbupdate)
 └── logs/ results/
 ```
 
@@ -93,13 +96,74 @@ It checks scope, a reproducible PoC, evidence files, a comparison control, a wri
 a qualifying impact, three reasoned assertions, and a self-contained single-finding report.
 It writes `gate-result.json` and exits non-zero unless all ten pass.
 
-**Skills installed** into every detected agent home (`~/.hermes/skills/security`,
-`~/.zeline/skills`, …), skipped if a skill of that name already exists:
+### Scope is enforced, not suggested
+
+`bb_scope.py` installs as a Zeline plugin (`~/.zeline/plugins/`). Zeline runs plugins
+*before* every tool dispatch — including MCP tools — so a call that names an
+out-of-scope host is refused inside the process. The model cannot talk its way past it,
+and remembering to pipe through `scope_guard` stops being the safety mechanism.
+
+It fails closed: no `scope.txt` means network tools are blocked, with a message that
+says how to fix it.
+
+```bash
+BB_SCOPE=~/bounty/scope.txt      # which file to read
+BB_SCOPE_MODE=enforce            # enforce (default) | warn | off
+BB_SCOPE_INFRA=api.internal.lan  # extra hosts that are infrastructure, never targets
+```
+
+GitHub, PyPI, distro mirrors and public RPC endpoints are allowed by default — those
+are the wire, not the thing under test.
+
+### Custom tools in `~/.zeline/tools/`
+
+Eighteen tools, all prefixed `custom_bb_`:
+
+| File | Gives the agent |
+|---|---|
+| `bb_recon.py` | subfinder / httpx / naabu / katana, output under `programs/<p>/recon/` |
+| `bb_probe.py` | request replay, privilege diff, header-bypass probe, method discovery |
+| `bb_payloads.py` | probe payloads per class, plus encoders (url, url2, html, js, base64, hex) |
+| `bb_evidence.py` | save / list / verify artefacts with SHA-256 in a manifest |
+| `bb_evm.py` | selector, eth_call, raw storage — read-only, never signs |
+
+Each tool re-checks scope at the moment it is about to send a request, so a tool
+invoked from another tool cannot skip the guard. A missing binary degrades to a message
+naming what to install; nothing pretends to have run.
+
+`_bbcommon.py` is a helper, not a tool — the leading underscore tells the loader to skip
+it. `_bb_scope_selftest.py` holds the plugin and `scope_guard.py` to the same answers on
+the same host list; run it after editing either one.
+
+### Skills installed
+
+Into every detected agent home (`~/.hermes/skills/security`, `~/.zeline/skills`, …),
+skipped if a skill of that name already exists:
 
 - `superagent` — recon, vuln classes, PoC, reporting references
 - `bugbounty-workflow-0xkonde` — end-to-end hunt workflow
 - `finding-validation-3x` — three-verdict validation before a finding is called verified
 - `hard-gate-validation-10pt` — the 10-point validation procedure
+- `exploit-dev` — the four-step ladder from suspicion to proof, per-class recipes, stop rule
+- `chain-builder` — turning proven Lows into one justified High, with the arithmetic shown
+
+### Optional browser: `--with-browser`
+
+```bash
+bash bb/provision.sh --with-browser
+```
+
+Registers `seleniumbase-cdp` (SeleniumBase's Pure CDP MCP server) under `mcp.servers` in
+`~/.zeline/config.json`, giving the agent a real browser: authenticated login flows, DOM
+inspection, `run_javascript` to prove a payload actually fired, cookies and storage,
+screenshots and PDFs as evidence.
+
+It expects a checkout at `~/tools/seleniumbase-mcp` (the installer prints the two
+commands if it is missing) and is off by default because it pulls in Chrome.
+
+Three things it does not solve: one browser session per server, so parallel subagents
+must serialise or run separate instances; `headless=True` is required on a box with no
+display; and `solve_captcha` covers supported challenges, not all of them.
 
 Re-run `bash bb/provision.sh` any time to refresh scripts and templates; existing programs
 and `scope.txt` are left untouched. It skips skills that already exist (`FORCE_SKILLS=1`

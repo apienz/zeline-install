@@ -3,8 +3,9 @@
 #
 # Called by install.sh --bugbounty, or run standalone after Zeline is installed.
 #
-#   bash bb/provision.sh                 # workspace + scripts + skills
-#   bash bb/provision.sh --with-tools    # also install the recon toolchain
+#   bash bb/provision.sh                     # workspace + scripts + skills + tools/plugins
+#   bash bb/provision.sh --with-tools        # also install the recon toolchain
+#   bash bb/provision.sh --with-browser      # also register the SeleniumBase CDP MCP server
 #   BB_HOME=/opt/bounty bash bb/provision.sh
 #
 # Idempotent: re-running refreshes scripts/templates and never deletes programs.
@@ -12,7 +13,15 @@ set -euo pipefail
 
 BB_HOME="${BB_HOME:-$HOME/bounty}"
 WITH_TOOLS=0
-[ "${1:-}" = "--with-tools" ] && WITH_TOOLS=1
+WITH_BROWSER=0
+for arg in "$@"; do
+  case "$arg" in
+    --with-tools)   WITH_TOOLS=1 ;;
+    --with-browser) WITH_BROWSER=1 ;;
+    -h|--help)      sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *)              printf 'unknown option: %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -90,6 +99,54 @@ if [ "$found" -eq 0 ]; then
   warn "no agent home detected; skills placed in ~/.hermes/skills/security"
 fi
 
+# --- agent extension points -------------------------------------------------------
+# Zeline loads custom tools from <data>/tools/*.py and plugins from <data>/plugins.
+# Copying them here is what makes the bb_* tools exist inside the agent at all.
+ZELINE_HOME="$HOME/.zeline"
+if [ -d "$ZELINE_HOME" ]; then
+  mkdir -p "$ZELINE_HOME/tools" "$ZELINE_HOME/plugins"
+  installed_tools=0
+  for f in "$HERE"/tools/*.py; do
+    [ -f "$f" ] || continue
+    cp "$f" "$ZELINE_HOME/tools/$(basename "$f")"
+    installed_tools=$((installed_tools + 1))
+  done
+  log "  tools → $ZELINE_HOME/tools ($installed_tools file(s))"
+  if [ -f "$HERE/plugins/bb_scope.py" ]; then
+    cp "$HERE/plugins/bb_scope.py" "$ZELINE_HOME/plugins/bb_scope.py"
+    chmod 644 "$ZELINE_HOME/plugins/bb_scope.py"
+    log "  plugin → $ZELINE_HOME/plugins/bb_scope.py (enforces scope.txt on every network tool)"
+  fi
+else
+  log "  ~/.zeline not found — run 'zeline setup' first, then re-run this script"
+fi
+
+# --- optional browser MCP server ---------------------------------------------------
+if [ "$WITH_BROWSER" -eq 1 ]; then
+  BROWSER_BIN="$HOME/tools/seleniumbase-mcp/.venv/bin/seleniumbase-cdp"
+  if [ ! -x "$BROWSER_BIN" ]; then
+    warn "--with-browser: $BROWSER_BIN not found"
+    warn "  git clone https://github.com/seleniumbase/seleniumbase-mcp ~/tools/seleniumbase-mcp && (cd it && uv sync)"
+  elif [ ! -f "$ZELINE_HOME/config.json" ]; then
+    warn "--with-browser: no $ZELINE_HOME/config.json — run 'zeline setup' first"
+  else
+    python3 - "$ZELINE_HOME/config.json" "$BROWSER_BIN" <<'PY'
+import json
+import sys
+
+path, command = sys.argv[1], sys.argv[2]
+with open(path, encoding="utf-8") as stream:
+    config = json.load(stream)
+servers = config.setdefault("mcp", {}).setdefault("servers", {})
+servers["seleniumbase-cdp"] = {"transport": "stdio", "command": command, "enabled": True}
+with open(path, "w", encoding="utf-8") as stream:
+    json.dump(config, stream, indent=1)
+    stream.write("\n")
+print("  browser MCP → mcp.servers.seleniumbase-cdp")
+PY
+  fi
+fi
+
 # --- recon toolchain (optional) --------------------------------------------------
 install_tool() {
   local name="$1" ver="$2" asset="${1}_${2}_linux_amd64.zip"
@@ -142,6 +199,17 @@ if [ -f "$PERSONA_SRC" ]; then
     log "  persona not installed: every agent home already has a SOUL.md"
 else
   warn "no persona found in $HERE/persona — persona not installed"
+fi
+
+# --- record the installed baseline -------------------------------------------------
+# Without this the first update would flag every file as locally modified, because
+# it has nothing to compare against.
+if [ -x "$BB_HOME/update.sh" ]; then
+  if BB_HOME="$BB_HOME" bash "$BB_HOME/update.sh" --baseline >/dev/null 2>&1; then
+    log "  baseline recorded (update.sh now knows which files are pristine)"
+  else
+    warn "could not record the update baseline — updates still work, first run is noisier"
+  fi
 fi
 
 # --- done ------------------------------------------------------------------------

@@ -24,6 +24,7 @@ MODE="apply"; KEEP_LOCAL=0; FORCE=0
 for a in "$@"; do
   case "$a" in
     --check)      MODE="check" ;;
+    --baseline)   MODE="baseline" ;;
     --keep-local) KEEP_LOCAL=1 ;;
     --force)      FORCE=1 ;;
     -h|--help)    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -43,6 +44,34 @@ manifest_hash() {  # $1 = target path -> prints recorded hash, or nothing
 }
 
 [ -d "$BB_HOME" ] || die "no workspace at $BB_HOME — run bb/provision.sh first"
+
+# --- which agent homes are managed -----------------------------------------------
+HOMES=()
+for base in "$HOME/.hermes/skills/security" "$HOME/.zeline/skills" "$HOME/.config/zeline/skills"; do
+  [ -d "$base" ] && HOMES+=("$base")
+done
+[ "${#HOMES[@]}" -gt 0 ] || { warn "no agent home detected; skills will not be updated"; }
+
+# --- baseline mode: record what is installed, no network ---------------------------
+# Called by provision.sh right after a fresh install, so the first real update knows
+# which files are pristine and which the operator has edited.
+if [ "$MODE" = "baseline" ]; then
+  : > "$MANIFEST"
+  add() { if [ -f "$1" ]; then printf '%s\t%s\n' "$(hash_of "$1")" "$1" >> "$MANIFEST"; fi; return 0; }
+  for s in scope_guard.py hard_gate.py bbnew; do add "$BB_HOME/scripts/$s"; done
+  add "$BB_HOME/update.sh"
+  add "$BB_HOME/templates/scope.md"
+  for home in "${HOMES[@]}"; do
+    while IFS= read -r -d '' f; do add "$f"; done < <(find "$home" -mindepth 2 -type f -print0 2>/dev/null)
+  done
+  if [ -d "$HOME/.zeline/tools" ]; then
+    while IFS= read -r -d '' f; do add "$f"; done \
+      < <(find "$HOME/.zeline/tools" -maxdepth 1 -name '*.py' -print0 2>/dev/null)
+  fi
+  add "$HOME/.zeline/plugins/bb_scope.py"
+  log "baseline: $(wc -l < "$MANIFEST" | tr -d ' ') file(s) recorded in $MANIFEST"
+  exit 0
+fi
 
 # --- fetch ----------------------------------------------------------------------
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -67,13 +96,6 @@ if [ "$MODE" = "apply" ] && [ "$FORCE" -eq 0 ] \
   log "Already up to date. Use --force to re-apply anyway."
   exit 0
 fi
-
-# --- which agent homes are managed -----------------------------------------------
-HOMES=()
-for base in "$HOME/.hermes/skills/security" "$HOME/.zeline/skills" "$HOME/.config/zeline/skills"; do
-  [ -d "$base" ] && HOMES+=("$base")
-done
-[ "${#HOMES[@]}" -gt 0 ] || { warn "no agent home detected; skills will not be updated"; }
 
 # --- build the work list ---------------------------------------------------------
 # Each line: action<TAB>source<TAB>destination
@@ -106,6 +128,17 @@ done
 
 # the updater updates itself, so a box installed from a tarball can keep pulling
 [ -f "$SRC/update.sh" ] && queue "$SRC/update.sh" "$BB_HOME/update.sh"
+
+# Agent extension points. Zeline only loads tools/plugins from its own data dir,
+# so these live outside the workspace and are keyed by absolute path.
+ZELINE_HOME="$HOME/.zeline"
+if [ -d "$ZELINE_HOME" ]; then
+  for f in "$SRC"/tools/*.py; do
+    [ -f "$f" ] && queue "$f" "$ZELINE_HOME/tools/$(basename "$f")"
+  done
+  [ -f "$SRC/plugins/bb_scope.py" ] && \
+    queue "$SRC/plugins/bb_scope.py" "$ZELINE_HOME/plugins/bb_scope.py"
+fi
 
 # skills -> every managed agent home
 if [ "${#HOMES[@]}" -gt 0 ]; then
