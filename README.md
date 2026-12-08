@@ -101,8 +101,37 @@ It writes `gate-result.json` and exits non-zero unless all ten pass.
 - `finding-validation-3x` — three-verdict validation before a finding is called verified
 - `hard-gate-validation-10pt` — the 10-point validation procedure
 
-Re-run `bash bb/provision.sh` any time to refresh scripts and templates; existing programs,
-`scope.txt`, and existing skills are left untouched. `FORCE_SKILLS=1` overwrites skills.
+Re-run `bash bb/provision.sh` any time to refresh scripts and templates; existing programs
+and `scope.txt` are left untouched. It skips skills that already exist (`FORCE_SKILLS=1`
+overwrites them).
+
+### Updating a box that is already provisioned
+
+`provision.sh` is an installer, not an updater: it skips skills that already exist, so a
+machine keeps whatever it was first given. To pull later changes — new skills, corrected
+scripts, an updated scope template — run the update script on each box:
+
+```bash
+bash bb/update.sh --check       # show what would change, touch nothing
+bash bb/update.sh               # fetch latest, back up, apply
+bash bb/update.sh --keep-local  # never overwrite a file edited by hand
+bash bb/update.sh --force       # re-apply even if the commit has not moved
+```
+
+What it does:
+
+- downloads `main` as a tarball — no git, no deploy key, no auth (the repo is public)
+- compares every managed file against a recorded baseline in `<workspace>/.bb-manifest`,
+  so a file you edited yourself is flagged `LOCAL_CHANGE` instead of silently replaced
+- copies anything it overwrites into `<workspace>/.backups/<timestamp>/` first
+- writes the applied commit to `<workspace>/.bb-version`; the next run is a no-op until
+  upstream moves
+
+Never touched, by design: `scope.txt`, `programs/`, `results/`, `logs/`, and any
+`SOUL.md`. Skills are refreshed in every agent home that exists on the box.
+
+Run it per VPS. With several boxes, run `--check` on each first — it prints the commit
+delta and the affected file list without writing anything.
 
 ### Persona
 

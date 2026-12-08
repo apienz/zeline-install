@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# Update a provisioned bug bounty workspace from the upstream repo.
+#
+#   bash bb/update.sh                 # fetch latest, back up, apply
+#   bash bb/update.sh --check         # show what would change; touch nothing
+#   bash bb/update.sh --keep-local    # never overwrite files edited locally
+#   bash bb/update.sh --force         # re-apply even when the commit is unchanged
+#   BB_HOME=/opt/bounty bash bb/update.sh
+#
+# Never touched, ever: scope.txt, programs/, results/, logs/, any SOUL.md.
+# Every overwrite is backed up under $BB_HOME/.backups/<timestamp>/ first.
+set -euo pipefail
+
+REPO="apienz/zeline-install"
+BRANCH="main"
+TARBALL="https://github.com/${REPO}/archive/refs/heads/${BRANCH}.tar.gz"
+API="https://api.github.com/repos/${REPO}/commits/${BRANCH}"
+
+BB_HOME="${BB_HOME:-$HOME/bounty}"
+MANIFEST="$BB_HOME/.bb-manifest"
+VERSION="$BB_HOME/.bb-version"
+
+MODE="apply"; KEEP_LOCAL=0; FORCE=0
+for a in "$@"; do
+  case "$a" in
+    --check)      MODE="check" ;;
+    --keep-local) KEEP_LOCAL=1 ;;
+    --force)      FORCE=1 ;;
+    -h|--help)    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *)            printf 'unknown option: %s\n' "$a" >&2; exit 2 ;;
+  esac
+done
+
+log()  { printf '%s\n' "$*"; }
+warn() { printf 'WARNING: %s\n' "$*" >&2; }
+die()  { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
+
+hash_of() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
+
+manifest_hash() {  # $1 = target path -> prints recorded hash, or nothing
+  [ -f "$MANIFEST" ] || return 0
+  awk -F'\t' -v p="$1" '$2 == p { print $1; exit }' "$MANIFEST"
+}
+
+[ -d "$BB_HOME" ] || die "no workspace at $BB_HOME — run bb/provision.sh first"
+
+# --- fetch ----------------------------------------------------------------------
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+log "Fetching $REPO@$BRANCH ..."
+curl -fsSL -m 180 "$TARBALL" | tar -xz -C "$TMP" --strip-components=1 2>/dev/null \
+  || die "download failed (network or the branch was renamed)"
+[ -d "$TMP/bb/skills" ] || die "archive layout unexpected: bb/skills missing"
+SRC="$TMP/bb"
+
+LATEST_SHA="$(curl -fsSL -m 20 "$API" 2>/dev/null \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sha",""))' 2>/dev/null || true)"
+[ -n "${LATEST_SHA:-}" ] || LATEST_SHA="unknown"
+
+INSTALLED_SHA="none"
+[ -f "$VERSION" ] && INSTALLED_SHA="$(cut -d' ' -f1 "$VERSION")"
+
+log "  installed : $INSTALLED_SHA"
+log "  latest    : ${LATEST_SHA:0:12}"
+
+if [ "$MODE" = "apply" ] && [ "$FORCE" -eq 0 ] \
+   && [ "$INSTALLED_SHA" != "none" ] && [ "$LATEST_SHA" = "$INSTALLED_SHA" ]; then
+  log "Already up to date. Use --force to re-apply anyway."
+  exit 0
+fi
+
+# --- which agent homes are managed -----------------------------------------------
+HOMES=()
+for base in "$HOME/.hermes/skills/security" "$HOME/.zeline/skills" "$HOME/.config/zeline/skills"; do
+  [ -d "$base" ] && HOMES+=("$base")
+done
+[ "${#HOMES[@]}" -gt 0 ] || { warn "no agent home detected; skills will not be updated"; }
+
+# --- build the work list ---------------------------------------------------------
+# Each line: action<TAB>source<TAB>destination
+WORK="$TMP/work.tsv"; : > "$WORK"
+
+queue() {  # $1 source file, $2 destination file
+  local s="$1" d="$2" old local_h action
+  if [ ! -f "$d" ]; then
+    action="INSTALL"
+  else
+    local_h="$(hash_of "$d")"
+    old="$(manifest_hash "$d")"
+    if [ -n "$old" ] && [ "$old" = "$local_h" ]; then
+      action="UPDATE"          # untouched since last install
+    else
+      action="LOCAL_CHANGE"    # edited locally, or no baseline recorded
+    fi
+    [ "$(hash_of "$s")" = "$local_h" ] && action="SAME"
+  fi
+  printf '%s\t%s\t%s\n' "$action" "$s" "$d" >> "$WORK"
+}
+
+# scripts
+for s in scope_guard.py hard_gate.py bbnew; do
+  [ -f "$SRC/scripts/$s" ] && queue "$SRC/scripts/$s" "$BB_HOME/scripts/$s"
+done
+
+# templates (scope.txt is the operator's file and is never touched)
+[ -f "$SRC/templates/scope.md" ] && queue "$SRC/templates/scope.md" "$BB_HOME/templates/scope.md"
+
+# skills -> every managed agent home
+if [ "${#HOMES[@]}" -gt 0 ]; then
+  for sk in "$SRC"/skills/*/; do
+    name="$(basename "$sk")"
+    for home in "${HOMES[@]}"; do
+      while IFS= read -r -d '' f; do
+        rel="${f#"$sk"}"
+        queue "$f" "$home/$name/$rel"
+      done < <(find "$sk" -type f -print0)
+    done
+  done
+fi
+
+count() { awk -F'\t' -v a="$1" '$1 == a' "$WORK" | wc -l | tr -d ' '; }
+n_install=$(count INSTALL); n_update=$(count UPDATE)
+n_local=$(count LOCAL_CHANGE); n_same=$(count SAME)
+
+log ""
+log "Changes: $n_install new, $n_update updated, $n_local locally modified, $n_same unchanged"
+
+# skills present locally but gone upstream — reported, never deleted
+if [ "${#HOMES[@]}" -gt 0 ]; then
+  for home in "${HOMES[@]}"; do
+    for d in "$home"/*/; do
+      name="$(basename "$d")"
+      [ -d "$SRC/skills/$name" ] || log "  note: $name exists locally but not upstream (kept)"
+    done
+  done
+fi
+
+if [ "$n_install" -eq 0 ] && [ "$n_update" -eq 0 ] && [ "$n_local" -eq 0 ]; then
+  log "Nothing to do."
+  [ "$MODE" = "apply" ] && printf '%s %s\n' "$LATEST_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$VERSION"
+  exit 0
+fi
+
+if [ "$MODE" = "check" ]; then
+  log ""
+  log "Would apply:"
+  awk -F'\t' '$1 != "SAME" { printf "  %-13s %s\n", $1, $3 }' "$WORK"
+  log ""
+  log "--check made no changes. Re-run without --check to apply."
+  exit 0
+fi
+
+# --- apply -----------------------------------------------------------------------
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+BACKUP="$BB_HOME/.backups/$STAMP"
+applied=0; backed=0; kept=0
+
+while IFS=$'\t' read -r action src dst; do
+  [ "$action" = "SAME" ] && continue
+
+  if [ "$action" = "LOCAL_CHANGE" ] && [ "$KEEP_LOCAL" -eq 1 ]; then
+    log "  kept    $dst (locally modified, --keep-local)"
+    kept=$((kept + 1))
+    continue
+  fi
+
+  if [ -f "$dst" ]; then
+    mkdir -p "$BACKUP/$(dirname "${dst#$HOME/}")"
+    cp -p "$dst" "$BACKUP/${dst#$HOME/}"
+    backed=$((backed + 1))
+  fi
+
+  mkdir -p "$(dirname "$dst")"
+  cp "$src" "$dst"
+  case "$dst" in
+    */scripts/*|*/bbnew) chmod 755 "$dst" ;;
+    *)                   chmod 644 "$dst" ;;
+  esac
+  applied=$((applied + 1))
+done < "$WORK"
+
+# --- record the new baseline ------------------------------------------------------
+# The manifest always stores the hash of the UPSTREAM file, never the on-disk one.
+# Otherwise a file kept with --keep-local would be recorded as "clean" and the next
+# plain update would overwrite it without ever flagging it again.
+: > "$MANIFEST"
+while IFS=$'\t' read -r action src dst; do
+  printf '%s\t%s\n' "$(hash_of "$src")" "$dst" >> "$MANIFEST"
+done < "$WORK"
+
+printf '%s %s\n' "$LATEST_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$VERSION"
+
+log ""
+log "Applied $applied file(s); $backed backed up to $BACKUP"
+if [ "$kept" -gt 0 ]; then
+  log "Kept $kept locally modified file(s) (--keep-local)"
+  log "  they stay flagged; run with --force to revisit them later"
+fi
+log ""
+log "Untouched by design: scope.txt, programs/, results/, logs/, SOUL.md"
+[ "$MODE" = "apply" ] && log "Recorded baseline: ${LATEST_SHA:0:12}"

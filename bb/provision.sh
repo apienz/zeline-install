@@ -54,7 +54,6 @@ log "  linked: scope_guard, hard_gate, bbnew → $BIN_DIR"
 # Install into every agent home that exists, so the same box can host more than one.
 install_skills_to() {
   local target="$1"
-  [ -d "$target" ] || return 0
   mkdir -p "$target"
   local installed=0 skipped=0
   for sk in "$HERE"/skills/*/; do
@@ -146,3 +145,4 @@ log "  1. edit $BB_HOME/scope.txt for your program"
 log "  2. bbnew <program>        # scaffold programs/<program>/"
 log "  3. scope_guard <host>     # confirm in scope before any request"
 log "  4. hard_gate <finding>    # before any submission"
+log "  5. bb/update.sh --check   # pull later changes on this box"
