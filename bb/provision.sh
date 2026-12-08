@@ -42,13 +42,21 @@ for s in scope_guard.py hard_gate.py bbnew; do
   chmod +x "$BB_HOME/scripts/$s"
 done
 
+# The updater ships into the workspace too, so a box installed with curl|bash — no repo
+# checkout — can still pull later changes.
+if [ -f "$HERE/update.sh" ]; then
+  cp "$HERE/update.sh" "$BB_HOME/update.sh"
+  chmod +x "$BB_HOME/update.sh"
+fi
+
 # convenience wrappers on PATH
 BIN_DIR="$HOME/.local/bin"
 mkdir -p "$BIN_DIR"
 for s in scope_guard.py hard_gate.py bbnew; do
   ln -sf "$BB_HOME/scripts/$s" "$BIN_DIR/${s%.py}"
 done
-log "  linked: scope_guard, hard_gate, bbnew → $BIN_DIR"
+[ -f "$BB_HOME/update.sh" ] && ln -sf "$BB_HOME/update.sh" "$BIN_DIR/bbupdate"
+log "  linked: scope_guard, hard_gate, bbnew, bbupdate → $BIN_DIR"
 
 # --- skills ---------------------------------------------------------------------
 # Install into every agent home that exists, so the same box can host more than one.
@@ -145,4 +153,4 @@ log "  1. edit $BB_HOME/scope.txt for your program"
 log "  2. bbnew <program>        # scaffold programs/<program>/"
 log "  3. scope_guard <host>     # confirm in scope before any request"
 log "  4. hard_gate <finding>    # before any submission"
-log "  5. bb/update.sh --check   # pull later changes on this box"
+log "  5. bbupdate --check       # pull later changes on this box"

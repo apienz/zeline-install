@@ -133,6 +133,15 @@ Never touched, by design: `scope.txt`, `programs/`, `results/`, `logs/`, and any
 Run it per VPS. With several boxes, run `--check` on each first — it prints the commit
 delta and the affected file list without writing anything.
 
+Provisioning copies the updater into the workspace and links it on `PATH`, so a box
+installed with `curl | bash` — no repo checkout — runs `bbupdate` instead:
+
+```bash
+bbupdate --check
+bbupdate
+bbupdate --keep-local
+```
+
 ### Persona
 
 `bb/persona/critical-hunter.md` is the hunter charter. Provisioning installs it as

@@ -104,6 +104,9 @@ done
 # templates (scope.txt is the operator's file and is never touched)
 [ -f "$SRC/templates/scope.md" ] && queue "$SRC/templates/scope.md" "$BB_HOME/templates/scope.md"
 
+# the updater updates itself, so a box installed from a tarball can keep pulling
+[ -f "$SRC/update.sh" ] && queue "$SRC/update.sh" "$BB_HOME/update.sh"
+
 # skills -> every managed agent home
 if [ "${#HOMES[@]}" -gt 0 ]; then
   for sk in "$SRC"/skills/*/; do
@@ -170,11 +173,14 @@ while IFS=$'\t' read -r action src dst; do
   fi
 
   mkdir -p "$(dirname "$dst")"
-  cp "$src" "$dst"
+  # Atomic replace: this script overwrites itself, and bash reads its own file as it
+  # runs — an in-place rewrite could make it execute a half-written line.
+  cp "$src" "$dst.bbnew.$$"
   case "$dst" in
-    */scripts/*|*/bbnew) chmod 755 "$dst" ;;
-    *)                   chmod 644 "$dst" ;;
+    */scripts/*|*/bbnew|*/update.sh) chmod 755 "$dst.bbnew.$$" ;;
+    *)                               chmod 644 "$dst.bbnew.$$" ;;
   esac
+  mv -f "$dst.bbnew.$$" "$dst"
   applied=$((applied + 1))
 done < "$WORK"
 
