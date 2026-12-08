@@ -43,6 +43,15 @@ fi
 
 cp "$HERE/templates/scope.md" "$BB_HOME/templates/scope.md"
 
+# role briefs are pasted into delegate_task context — a sub-agent sees nothing else
+if [ -d "$HERE/roles" ]; then
+  mkdir -p "$BB_HOME/roles"
+  for f in "$HERE"/roles/*.md; do
+    [ -f "$f" ] && cp "$f" "$BB_HOME/roles/$(basename "$f")"
+  done
+  log "  roles → $BB_HOME/roles (recon, validator, reporter)"
+fi
+
 # --- scripts --------------------------------------------------------------------
 log "Installing scripts into $BB_HOME/scripts"
 for s in scope_guard.py hard_gate.py bbnew; do

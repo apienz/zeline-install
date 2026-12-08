@@ -68,6 +68,7 @@ something out of scope, and submitting something that is not a real finding.
 │   ├── recon/             # subfinder/httpx/naabu/katana output
 │   └── evidence/          # captured requests, hashed into .manifest.tsv
 ├── templates/
+├── roles/                 # briefs pasted into delegate_task context
 ├── scripts/
 │   ├── scope_guard.py     # refuse every host outside scope
 │   ├── hard_gate.py       # 10-point gate before any submission
@@ -146,6 +147,21 @@ skipped if a skill of that name already exists:
 - `hard-gate-validation-10pt` — the 10-point validation procedure
 - `exploit-dev` — the four-step ladder from suspicion to proof, per-class recipes, stop rule
 - `chain-builder` — turning proven Lows into one justified High, with the arithmetic shown
+- `bb-orchestrator` — when to fan out, the three phases, and the real delegation limits
+
+### Orchestrating a hunt
+
+`roles/` holds three self-contained briefs — `recon.md`, `validator.md`, `reporter.md`.
+A sub-agent sees none of the parent's conversation, so the brief is pasted into
+`delegate_task(context=...)` along with the program, the target and a request budget.
+
+The limits are structural, so plan inside them: one level deep (no grandchildren),
+three in parallel by default (capped at 8), same workspace and `scope.txt` for everyone,
+and only the final answer comes back. The browser server holds a single session, so
+browser work is serial — never in a parallel batch.
+
+`custom_bb_program_state(<program>)` is what you read before deciding to fan out: is
+scope configured, what recon already exists, how many findings are still ungated.
 
 ### Optional browser: `--with-browser`
 

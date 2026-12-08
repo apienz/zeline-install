@@ -61,6 +61,7 @@ if [ "$MODE" = "baseline" ]; then
   for s in scope_guard.py hard_gate.py bbnew; do add "$BB_HOME/scripts/$s"; done
   add "$BB_HOME/update.sh"
   add "$BB_HOME/templates/scope.md"
+  for f in "$BB_HOME"/roles/*.md; do add "$f"; done
   for home in "${HOMES[@]}"; do
     while IFS= read -r -d '' f; do add "$f"; done < <(find "$home" -mindepth 2 -type f -print0 2>/dev/null)
   done
@@ -125,6 +126,11 @@ done
 
 # templates (scope.txt is the operator's file and is never touched)
 [ -f "$SRC/templates/scope.md" ] && queue "$SRC/templates/scope.md" "$BB_HOME/templates/scope.md"
+
+# role briefs pasted into delegate_task context
+for f in "$SRC"/roles/*.md; do
+  [ -f "$f" ] && queue "$f" "$BB_HOME/roles/$(basename "$f")"
+done
 
 # the updater updates itself, so a box installed from a tarball can keep pulling
 [ -f "$SRC/update.sh" ] && queue "$SRC/update.sh" "$BB_HOME/update.sh"
