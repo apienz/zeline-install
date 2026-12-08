@@ -6,6 +6,7 @@ message when a binary is not installed instead of pretending it worked.
 """
 from __future__ import annotations
 
+import os
 import sys
 import time
 from pathlib import Path
@@ -28,6 +29,26 @@ def _pd_httpx(path: str | None) -> bool:
     return "projectdiscovery" in (result["out"] + result["err"]).lower()
 
 
+def _find_pd(name: str) -> str | None:
+    """Find a ProjectDiscovery binary, preferring ~/.local/bin.
+
+    The first `httpx` on PATH is frequently another tool entirely, so the name
+    alone is not evidence — every candidate has to answer -version properly.
+    """
+    candidates: list[str] = []
+    local = Path.home() / ".local" / "bin" / name
+    if local.is_file():
+        candidates.append(str(local))
+    for folder in (os.environ.get("PATH") or "").split(os.pathsep):
+        path = Path(folder) / name
+        if path.is_file() and str(path) not in candidates:
+            candidates.append(str(path))
+    for candidate in candidates:
+        if _pd_httpx(candidate):
+            return candidate
+    return None
+
+
 def _write(program: str, kind: str, content: str) -> Path:
     path = common.recon_dir(program) / f"{kind}-{_stamp()}.txt"
     path.write_text(content, encoding="utf-8")
@@ -38,13 +59,17 @@ def bb_recon_status() -> str:
     """Report which recon binaries are installed and usable on this box."""
     lines = []
     for name in _TOOLS:
+        if name == "httpx":
+            found = _find_pd("httpx")
+            if found:
+                lines.append(f"{name:10s} {found}")
+            else:
+                shadow = common.which("httpx")
+                note = f" (a non-ProjectDiscovery httpx sits at {shadow})" if shadow else ""
+                lines.append(f"{name:10s} missing{note}")
+            continue
         path = common.which(name)
-        if not path:
-            lines.append(f"{name:10s} missing")
-        elif name == "httpx" and not _pd_httpx(path):
-            lines.append(f"{name:10s} {path} — found, but not ProjectDiscovery httpx")
-        else:
-            lines.append(f"{name:10s} {path}")
+        lines.append(f"{name:10s} {path}" if path else f"{name:10s} missing")
     return "\n".join(lines)
 
 
@@ -97,10 +122,11 @@ def bb_recon_live(targets: str, program: str = "", timeout: int = 300) -> str:
     if not in_scope:
         return f"REFUSED: none of the {len(wanted)} target(s) are in scope"
 
-    binary = common.which("httpx")
-    if not binary or not _pd_httpx(binary):
-        return ("ProjectDiscovery httpx not installed (the Python httpx is not a "
-                "replacement) — install it or probe with bb_probe_request instead")
+    binary = _find_pd("httpx")
+    if not binary:
+        return ("ProjectDiscovery httpx not installed (another tool answers to that "
+                "name on this PATH) — run bb/provision.sh --with-tools, or probe "
+                "with bb_probe_request instead")
 
     result = common.run(
         [binary, "-silent", "-status-code", "-title", "-tech-detect", "-no-color"],

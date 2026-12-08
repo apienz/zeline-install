@@ -150,7 +150,16 @@ fi
 # --- recon toolchain (optional) --------------------------------------------------
 install_tool() {
   local name="$1" ver="$2" asset="${1}_${2}_linux_amd64.zip"
-  command -v "$name" >/dev/null 2>&1 && { log "  $name already present"; return 0; }
+  local existing; existing="$(command -v "$name" 2>/dev/null || true)"
+  if [ -n "$existing" ]; then
+    # `httpx` is a crowded name — another tool ships a binary under it, and trusting
+    # command -v silently kept a non-ProjectDiscovery httpx on PATH.
+    if [ "$name" != "httpx" ] || "$existing" -version 2>&1 | grep -qi projectdiscovery; then
+      log "  $name already present"
+      return 0
+    fi
+    log "  $name at $existing is not ProjectDiscovery's — installing the real one"
+  fi
   local url="https://github.com/projectdiscovery/$name/releases/download/v$ver/$asset"
   local tmp; tmp="$(mktemp -d)"
   if curl -fsSL -m 120 -o "$tmp/$asset" "$url" 2>/dev/null \
