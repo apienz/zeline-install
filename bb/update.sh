@@ -2,10 +2,11 @@
 # Update a provisioned bug bounty workspace from the upstream repo.
 #
 #   bash bb/update.sh                 # fetch latest, back up, apply
-#   bash bb/update.sh --check         # show what would change; touch nothing
-#   bash bb/update.sh --keep-local    # never overwrite files edited locally
-#   bash bb/update.sh --force         # re-apply even when the commit is unchanged
-#   BB_HOME=/opt/bounty bash bb/update.sh
+#   bbupdate --check                  # show what would change; touch nothing
+#   bbupdate --tools                  # install the pinned recon binaries only
+#   bbupdate --keep-local             # never overwrite files edited locally
+#   bbupdate --force                  # re-apply even when the commit is unchanged
+#   BB_HOME=/opt/bounty bbupdate
 #
 # Never touched, ever: scope.txt, programs/, results/, logs/, any SOUL.md.
 # Every overwrite is backed up under $BB_HOME/.backups/<timestamp>/ first.
@@ -25,9 +26,10 @@ for a in "$@"; do
   case "$a" in
     --check)      MODE="check" ;;
     --baseline)   MODE="baseline" ;;
+    --tools)      MODE="tools" ;;
     --keep-local) KEEP_LOCAL=1 ;;
     --force)      FORCE=1 ;;
-    -h|--help)    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)            printf 'unknown option: %s\n' "$a" >&2; exit 2 ;;
   esac
 done
@@ -49,6 +51,55 @@ manifest_hash() {  # $1 = target path -> prints recorded hash, or nothing
 # file looks locally modified, which is true but worth saying out loud.
 HAD_BASELINE=0
 [ -f "$MANIFEST" ] && HAD_BASELINE=1
+
+# --- tools mode: install the pinned binaries, no file sync -------------------------
+# Kept here so a box that bootstrapped this script by hand can get the recon
+# toolchain without cloning the repo. Versions match bb/provision.sh.
+if [ "$MODE" = "tools" ]; then
+  BIN_DIR="$HOME/.local/bin"
+  mkdir -p "$BIN_DIR"
+  command -v unzip >/dev/null 2>&1 || die "unzip is required to install the toolchain"
+  log "Installing recon toolchain into $BIN_DIR"
+
+  while read -r name ver; do
+    [ -n "$name" ] || continue
+    asset="${name}_${ver}_linux_amd64.zip"
+    existing="$(command -v "$name" 2>/dev/null || true)"
+    if [ -n "$existing" ]; then
+      # `httpx` is a crowded name — another tool ships a binary under it, and the
+      # name alone is not evidence that ProjectDiscovery's is installed.
+      if [ "$name" != "httpx" ] || "$existing" -version 2>&1 | grep -qi projectdiscovery; then
+        log "  $name already present"
+        continue
+      fi
+      log "  $name at $existing is not ProjectDiscovery's — installing the real one"
+    fi
+
+    tmp="$(mktemp -d)"
+    if curl -fsSL -m 180 -o "$tmp/$asset" \
+        "https://github.com/projectdiscovery/$name/releases/download/v$ver/$asset" 2>/dev/null \
+       && unzip -qo "$tmp/$asset" -d "$tmp" 2>/dev/null \
+       && [ -f "$tmp/$name" ]; then
+      install -m 0755 "$tmp/$name" "$BIN_DIR/$name"
+      log "  $name $ver installed"
+    else
+      warn "  $name $ver not installed (download failed) — install manually if needed"
+    fi
+    rm -rf "$tmp"
+  done <<'PINNED'
+subfinder 2.6.7
+httpx 1.6.9
+dnsx 1.2.1
+nuclei 3.3.5
+katana 1.1.2
+naabu 2.3.1
+PINNED
+
+  log ""
+  log "nuclei needs its templates once: nuclei -update-templates"
+  log "check what the agent sees: custom_bb_recon_status"
+  exit 0
+fi
 
 # --- which agent homes are managed -----------------------------------------------
 HOMES=()

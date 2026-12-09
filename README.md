@@ -196,6 +196,7 @@ bash bb/update.sh --check       # show what would change, touch nothing
 bash bb/update.sh               # fetch latest, back up, apply
 bash bb/update.sh --keep-local  # never overwrite a file edited by hand
 bash bb/update.sh --force       # re-apply even if the commit has not moved
+bash bb/update.sh --tools       # install the pinned recon binaries only
 ```
 
 What it does:
@@ -220,7 +221,16 @@ installed with `curl | bash` — no repo checkout — runs `bbupdate` instead:
 bbupdate --check
 bbupdate
 bbupdate --keep-local
+bbupdate --tools
 ```
+
+`--tools` installs the six pinned binaries — `subfinder`, `httpx`, `dnsx`, `nuclei`,
+`katana`, `naabu` — into `~/.local/bin` and exits without touching a single file in the
+workspace. It exists so a box that bootstrapped the updater with `curl` can get the
+recon toolchain without cloning the repo just to run `provision.sh --with-tools`. It is
+idempotent, and it verifies `httpx -version` names ProjectDiscovery before deciding that
+binary is already the right one. Afterwards `nuclei -update-templates` once, then
+`custom_bb_recon_status` shows what the agent can actually see.
 
 ### Persona
 
