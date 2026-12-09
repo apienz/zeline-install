@@ -45,12 +45,28 @@ manifest_hash() {  # $1 = target path -> prints recorded hash, or nothing
 
 [ -d "$BB_HOME" ] || die "no workspace at $BB_HOME — run bb/provision.sh first"
 
+# Whether this box has ever recorded what was installed. Without it every existing
+# file looks locally modified, which is true but worth saying out loud.
+HAD_BASELINE=0
+[ -f "$MANIFEST" ] && HAD_BASELINE=1
+
 # --- which agent homes are managed -----------------------------------------------
 HOMES=()
 for base in "$HOME/.hermes/skills/security" "$HOME/.zeline/skills" "$HOME/.config/zeline/skills"; do
   [ -d "$base" ] && HOMES+=("$base")
 done
-[ "${#HOMES[@]}" -gt 0 ] || { warn "no agent home detected; skills will not be updated"; }
+if [ "${#HOMES[@]}" -eq 0 ]; then
+  # A box installed before the skills directory existed has the agent home but not
+  # the skills home. Without this fallback, update would silently skip every skill
+  # — including the ones that teach the new tools how to be used.
+  if [ -d "$HOME/.zeline" ]; then
+    HOMES+=("$HOME/.zeline/skills")
+  elif [ -d "$HOME/.hermes" ]; then
+    HOMES+=("$HOME/.hermes/skills/security")
+  else
+    warn "no agent home detected; skills will not be updated"
+  fi
+fi
 
 # --- baseline mode: record what is installed, no network ---------------------------
 # Called by provision.sh right after a fresh install, so the first real update knows
@@ -169,7 +185,9 @@ log "Changes: $n_install new, $n_update updated, $n_local locally modified, $n_s
 # skills present locally but gone upstream — reported, never deleted
 if [ "${#HOMES[@]}" -gt 0 ]; then
   for home in "${HOMES[@]}"; do
+    [ -d "$home" ] || continue
     for d in "$home"/*/; do
+      [ -d "$d" ] || continue
       name="$(basename "$d")"
       [ -d "$SRC/skills/$name" ] || log "  note: $name exists locally but not upstream (kept)"
     done
@@ -242,4 +260,15 @@ if [ "$kept" -gt 0 ]; then
 fi
 log ""
 log "Untouched by design: scope.txt, programs/, results/, logs/, SOUL.md"
+if [ "$HAD_BASELINE" -eq 0 ]; then
+  log "note: first update on this box — existing files had no recorded baseline,"
+  log "      so anything overwritten was backed up to $BACKUP"
+fi
 [ "$MODE" = "apply" ] && log "Recorded baseline: ${LATEST_SHA:0:12}"
+
+# A box that bootstrapped this script by hand has ~/bounty/update.sh but nothing on
+# PATH; wire it up so the next run is just `bbupdate`.
+if [ -d "$HOME/.local/bin" ] && [ ! -e "$HOME/.local/bin/bbupdate" ]; then
+  ln -sf "$BB_HOME/update.sh" "$HOME/.local/bin/bbupdate"
+  log "linked: $HOME/.local/bin/bbupdate → $BB_HOME/update.sh"
+fi
