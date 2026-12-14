@@ -142,6 +142,7 @@ Into every detected agent home (`~/.hermes/skills/security`, `~/.zeline/skills`,
 skipped if a skill of that name already exists:
 
 - `superagent` — recon, vuln classes, PoC, reporting references
+- `breach` — the arm trigger: one word loads the V10 router, the 168-row skill registry, the 23 red-team playbooks and the workflow engine (~70 KB of index, bodies on demand)
 - `superagent-v10` — the full V10 pack: 158 on-demand skills (108 security), 76 CLI tools, router, 24/7 bug-bounty engine, integrity lock
 - `dsh-redteam` — 23 field playbooks: recon, fingerprint, scan, credentials, webshells, tunnels, lateral movement
 - `jailbreak-workflow` — visual multi-step workflow engine: canvas, compile to plan or run, trace, export as skill
