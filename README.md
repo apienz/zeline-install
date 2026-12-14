@@ -142,6 +142,9 @@ Into every detected agent home (`~/.hermes/skills/security`, `~/.zeline/skills`,
 skipped if a skill of that name already exists:
 
 - `superagent` — recon, vuln classes, PoC, reporting references
+- `superagent-v10` — the full V10 pack: 158 on-demand skills (108 security), 76 CLI tools, router, 24/7 bug-bounty engine, integrity lock
+- `dsh-redteam` — 23 field playbooks: recon, fingerprint, scan, credentials, webshells, tunnels, lateral movement
+- `jailbreak-workflow` — visual multi-step workflow engine: canvas, compile to plan or run, trace, export as skill
 - `bugbounty-workflow-0xkonde` — end-to-end hunt workflow
 - `finding-validation-3x` — three-verdict validation before a finding is called verified
 - `hard-gate-validation-10pt` — the 10-point validation procedure
